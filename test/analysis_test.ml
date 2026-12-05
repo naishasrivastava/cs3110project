@@ -19,8 +19,12 @@ let rejects f =
     false
   with Invalid_argument _ -> true
 
-let frame time bass mid treble : Analysis.frame =
-  { time; bass; mid; treble }
+let frame ?(peak_hz = None) time bass mid treble : Analysis.frame =
+  { time; bass; mid; treble; peak_hz }
+
+let peak_close expected = function
+  | Some actual -> close actual expected
+  | None -> false
 
 let () =
   check "complex magnitude includes real and imaginary parts"
@@ -28,6 +32,45 @@ let () =
   check "bin frequency uses the audio sample rate"
     (close (Analysis.frequency_of_bin ~sample_rate:44100 ~fft_size:1024 1)
        (44100.0 /. 1024.0));
+
+  let peaks = spectrum () in
+  peaks.(0) <- complex 1e6 0.0;
+  peaks.(10) <- complex 3.0 4.0;
+  peaks.(20) <- complex 4.0 0.0;
+  peaks.(1014) <- complex 1e6 0.0;
+  check "peak uses complex magnitude, excluding DC and negative frequencies"
+    (peak_close (10.0 *. 44100.0 /. 1024.0)
+       (Analysis.peak_frequency ~sample_rate:44100 peaks));
+  check "peak frequency uses the actual sample rate"
+    (peak_close (10.0 *. 22050.0 /. 1024.0)
+       (Analysis.peak_frequency ~sample_rate:22050 peaks));
+  peaks.(20) <- complex 0.0 (-5.0);
+  check "equal peaks choose the lower frequency"
+    (peak_close (10.0 *. 44100.0 /. 1024.0)
+       (Analysis.peak_frequency ~sample_rate:44100 peaks));
+  peaks.(512) <- complex 6.0 0.0;
+  check "Nyquist can be the peak, including frequencies above 16000 Hz"
+    (Analysis.peak_frequency ~sample_rate:44100 peaks = Some 22050.0);
+  let sub_bass = spectrum () in
+  sub_bass.(1) <- complex 1.0 0.0;
+  check "peak search includes frequencies below 20 Hz"
+    (Analysis.peak_frequency ~sample_rate:1024 sub_bass = Some 1.0);
+  check "silence has no peak frequency"
+    (Analysis.peak_frequency ~sample_rate:44100 (spectrum ()) = None);
+  let dc_only = spectrum () in
+  dc_only.(0) <- complex 100.0 0.0;
+  check "DC-only input has no peak frequency"
+    (Analysis.peak_frequency ~sample_rate:44100 dc_only = None);
+  List.iter
+    (fun (frequency, expected_bin) ->
+      let samples = Array.init Analysis.window_size (fun i ->
+          sin (2.0 *. Float.pi *. frequency *. float_of_int i /. 44100.0)) in
+      let result = Analysis.frame_of_spectrum ~sample_rate:44100 ~time:0.0
+          (Fft.fft samples) in
+      check (Printf.sprintf "%.0f Hz tone peaks at its nearest FFT bin" frequency)
+        (peak_close (float_of_int expected_bin *. 44100.0 /. 1024.0)
+           result.peak_hz))
+    [100.0, 2; 440.0, 10; 8000.0, 186];
 
   (* At 44100 Hz the bands contain exactly 5, 87 and 279 bins.
      Fill their edges too, so off-by-one errors change these averages. *)
@@ -83,6 +126,9 @@ let () =
   check "whole-track frames preserve window order and raw levels"
     (Array.length frames = 3 && close frames.(0).bass 5.0
      && frames.(1).bass = 0.0 && close frames.(2).bass 1.0);
+  check "whole-track analysis includes each window's peak frequency"
+    (frames.(0).peak_hz = single.peak_hz && frames.(1).peak_hz = None
+     && peak_close (44100.0 /. 1024.0) frames.(2).peak_hz);
   check "timestamps use the start sample of each 1024-sample window"
     (frames.(0).time = 0.0
      && close frames.(1).time (1024.0 /. 44100.0)
@@ -94,12 +140,16 @@ let () =
     (fun length ->
       check (Printf.sprintf "reject FFT length %d" length)
         (rejects (fun () ->
-             Analysis.analyze ~sample_rate:44100 (Array.make length Complex.zero))))
+             Analysis.analyze ~sample_rate:44100 (Array.make length Complex.zero))
+         && rejects (fun () ->
+             Analysis.peak_frequency ~sample_rate:44100
+               (Array.make length Complex.zero))))
     [0; 512; 1023; 1025];
   List.iter
     (fun sample_rate ->
       check "reject nonpositive sample rates"
         (rejects (fun () -> Analysis.analyze ~sample_rate bins)
+         && rejects (fun () -> Analysis.peak_frequency ~sample_rate bins)
          && rejects (fun () -> Analysis.analyze_track ~sample_rate [])))
     [0; -44100];
   check "whole-track analysis validates every window"
@@ -117,6 +167,21 @@ let () =
      && normalized.(0).treble = 1.0 && close normalized.(1).bass 0.5);
   check "normalization preserves timestamps and the original array"
     (normalized.(1).time = 0.1 && raw.(0).bass = 2.0);
+  let with_peaks =
+    [|frame ~peak_hz:(Some 440.0) 0.0 2.0 4.0 8.0;
+      frame ~peak_hz:(Some 8000.0) 0.1 4.0 0.0 0.0;
+      frame 0.2 0.0 0.0 0.0|]
+  in
+  let preserves_peaks result =
+    Array.for_all2
+      (fun (before : Analysis.frame) (after : Analysis.frame) ->
+        before.peak_hz = after.peak_hz)
+      with_peaks result
+  in
+  check "normalization preserves peak frequencies, including None"
+    (preserves_peaks (Analysis.normalize with_peaks));
+  check "smoothing preserves each frame's peak instead of blending frequencies"
+    (preserves_peaks (Analysis.smooth with_peaks));
   check "normalization supports silent and empty tracks"
     (Analysis.normalize [||] = [||]
      && Analysis.normalize [|frame 0.0 0.0 0.0 0.0|]

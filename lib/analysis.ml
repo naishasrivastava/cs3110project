@@ -9,6 +9,7 @@ type frame = {
   bass : float;
   mid : float;
   treble : float;
+  peak_hz : float option;
 }
 
 let window_size = 1024
@@ -25,6 +26,23 @@ let frequency_of_bin ~sample_rate ~fft_size bin =
   float_of_int bin *. (float_of_int sample_rate /. float_of_int fft_size)
 
 let magnitude (value : Complex.t) : float = Complex.norm value
+
+let peak_frequency ~sample_rate (spectrum : Complex.t array) =
+  check_sample_rate sample_rate;
+  if Array.length spectrum <> window_size then
+    invalid_arg "Analysis.peak_frequency: expected 1024 FFT bins";
+  let peak = ref None in
+  let largest = ref 0.0 in
+  (* Exclude DC and mirrored negative frequencies; include Nyquist.
+     Strict comparison keeps the lowest-frequency bin when magnitudes tie. *)
+  for bin = 1 to window_size / 2 do
+    let level = magnitude spectrum.(bin) in
+    if level > !largest then begin
+      largest := level;
+      peak := Some (frequency_of_bin ~sample_rate ~fft_size:window_size bin)
+    end
+  done;
+  !peak
 
 let analyze ~sample_rate (spectrum : Complex.t array) : band_levels =
   check_sample_rate sample_rate;
@@ -54,7 +72,8 @@ let analyze ~sample_rate (spectrum : Complex.t array) : band_levels =
 
 let frame_of_spectrum ~sample_rate ~time spectrum : frame =
   let levels = analyze ~sample_rate spectrum in
-  { time; bass = levels.bass; mid = levels.mid; treble = levels.treble }
+  { time; bass = levels.bass; mid = levels.mid; treble = levels.treble;
+    peak_hz = peak_frequency ~sample_rate spectrum }
 
 let analyze_track ~sample_rate spectra =
   check_sample_rate sample_rate;

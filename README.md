@@ -75,7 +75,7 @@ main.exe FILE [--every SECONDS] [--csv OUT.csv]
 
 - `FILE`: path to the input audio file.
 - `--every SECONDS`: positive interval between requested table rows, in seconds; defaults to `0.5`. Each row uses the analysis frame containing the requested time, so its printed timestamp can be slightly earlier. This option does not change the analysis windows or CSV output.
-- `--csv OUT.csv`: writes every processed analysis frame with the columns `time,bass,mid,treble`. An existing output file is overwritten. The table is still printed.
+- `--csv OUT.csv`: writes every processed analysis frame with the columns `time,bass,mid,treble,peak_hz`. An existing output file is overwritten. The table is still printed. The `peak_hz` field is empty when there is no nonzero positive-frequency component.
 
 ## Understanding the Output
 
@@ -88,8 +88,11 @@ The table contains:
 | `mid` | Level for frequencies from 250 Hz up to, but excluding, 4,000 Hz. |
 | `treble` | Level for frequencies from 4,000 Hz up to, but excluding, 16,000 Hz. |
 | `dominant` | Band with the largest processed level, or `-` if all three are zero. Ties prefer bass, then mid, then treble. |
+| `peak_hz` | Frequency of the strongest positive-frequency FFT bin, in Hz, or `-` when none is nonzero. Ties prefer the lower frequency. |
 
 Each raw band level is the average FFT magnitude of the frequency bins in that band. The program divides all levels by the single largest level across the entire track, then applies exponential smoothing with `alpha = 0.3`. The displayed and exported levels are relative values in `[0, 1]`, not decibels or percentages; they do not necessarily add up to 1. CSV output uses `time` for the timestamp column and does not include `dominant`.
+
+Peak frequency is calculated from the raw spectrum and is preserved through normalization and smoothing. It searches all positive-frequency bins, including Nyquist, while excluding DC and mirrored negative frequencies; it is not restricted to the three band ranges. Silence and DC-only spectra produce `None` in `Analysis.frame.peak_hz`. At 44,100 Hz, the frequency resolution is about 43.1 Hz, so a 440 Hz tone typically peaks at 430.7 Hz. This identifies the strongest frequency component, which is not necessarily a note's fundamental pitch.
 
 ## Analysis Details
 

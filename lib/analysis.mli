@@ -5,12 +5,13 @@ type band_levels = {
   treble : float; (** Frequencies satisfying [4000 <= f < 16000] Hz. *)
 }
 
-(** Band levels with the window's start time, in seconds. *)
+(** Band levels and peak frequency with the window's start time, in seconds. *)
 type frame = {
   time : float;
   bass : float;
   mid : float;
   treble : float;
+  peak_hz : float option; (** Strongest positive-frequency bin in Hz; see {!peak_frequency}. *)
 }
 
 val window_size : int
@@ -26,6 +27,18 @@ val frequency_of_bin : sample_rate:int -> fft_size:int -> int -> float
 val magnitude : Complex.t -> float
 (** The complex magnitude, with no amplitude scaling. *)
 
+val peak_frequency : sample_rate:int -> Complex.t array -> float option
+(** Frequency of the largest-magnitude bin in a full, unshifted 1024-bin FFT
+    of real audio. Search bins 1 through 512, including Nyquist and excluding
+    DC and mirrored negative frequencies. The search is not limited to the
+    bass/mid/treble ranges. Ties choose the lowest frequency; returns [None]
+    when every searched bin has zero magnitude, including silence or DC-only
+    input. Resolution is [sample_rate / 1024] Hz, without interpolation.
+    This measures the strongest frequency component, not necessarily a note's
+    fundamental frequency.
+    Raises [Invalid_argument] for a nonpositive sample rate or an array length
+    other than 1024. *)
+
 val analyze : sample_rate:int -> Complex.t array -> band_levels
 (** Analyze one full, unshifted 1024-bin FFT of real audio. The sample rate
     comes from Audio. Bin 0 (DC) and mirrored negative-frequency bins are
@@ -38,8 +51,8 @@ val analyze : sample_rate:int -> Complex.t array -> band_levels
 
 val frame_of_spectrum :
   sample_rate:int -> time:float -> Complex.t array -> frame
-(** [frame_of_spectrum ~sample_rate ~time spectrum] adds the window's start
-    time in seconds to the raw levels from {!analyze}.
+(** [frame_of_spectrum ~sample_rate ~time spectrum] combines the window's start
+    time in seconds, raw levels from {!analyze}, and {!peak_frequency}.
     Has the same input requirements and exceptions as {!analyze}. *)
 
 val analyze_track : sample_rate:int -> Complex.t array list -> frame array
@@ -53,13 +66,15 @@ val normalize : frame array -> frame array
 (** Return a new array with all band levels divided by the single largest
     level across all frames and bands. For raw analysis levels, the results
     lie in [0, 1] and preserve relative levels between bands. Empty and silent
-    tracks are supported. Timestamps and the input array are unchanged.
+    tracks are supported. Timestamps, peak frequencies, and the input array
+    are unchanged.
     This is optional display processing, separate from raw FFT analysis. *)
 
 val smooth : ?alpha:float -> frame array -> frame array
 (** Return a new array using exponential smoothing independently per band:
     [output[i] = alpha * input[i] + (1 - alpha) * output[i - 1]].
     The first frame is unchanged. [alpha] defaults to [0.3]; [1.0] leaves
-    levels unchanged. Timestamps and the input array are unchanged.
+    levels unchanged. Timestamps, peak frequencies, and the input array are
+    unchanged; peak frequencies are not smoothed.
     Empty arrays are supported.
     Raises [Invalid_argument] unless [0 < alpha <= 1]. *)
