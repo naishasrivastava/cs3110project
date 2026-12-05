@@ -64,10 +64,8 @@ let () =
       let fr = (Track.raw a).(21) in
       check (Printf.sprintf "%.0f Hz tone is %s-dominant" f expected) (dominant fr = expected);
       check (Printf.sprintf "%.0f Hz tone: levels are positive" f) (fr.Analysis.bass > 0.0 && fr.Analysis.mid > 0.0 && fr.Analysis.treble > 0.0))
-    [ (100.0, "bass"); (1000.0, "mid"); (8000.0, "treble") ];
-  (* Known issue found while writing this test: Analysis averages magnitudes over each band, and the bass band has
-     only 5 bins, so leakage from a 440 Hz tone gives bass an average (about 15) above the mid band's (about 11). *)
-  skip "440 Hz tone is mid-dominant" "known issue: band averages let leakage into the 5 bass bins outrank a tone in mid";
+    [ (100.0, "bass"); (440.0, "mid"); (1000.0, "mid"); (8000.0, "treble") ];
+    
 
   (* ---- Fft and Analysis agree with Track: the same frames come out whichever way they are assembled ---- *)
   (let a = load (Array.init 3000 (sine 1000.0)) in

@@ -49,6 +49,14 @@ let windows (size : int) (samples : float array) : float array list =
     done;
     !result
 
-(** Transforms every window. *)
+(** Multiplies sample i by 0.5 - 0.5 cos (2 pi i / n), so the window fades to
+    0 at the edges. *)
+let hann (samples : float array) : float array =
+  let n = float_of_int (Array.length samples) in
+  Array.mapi
+    (fun i s -> s *. (0.5 -. (0.5 *. cos (2.0 *. Float.pi *. float_of_int i /. n))))
+    samples
+
+(** Applies the Hann window to every window, then transforms it. *)
 let spectra (samples : float array) : Complex.t array list =
-  List.map fft (windows window_size samples)
+  List.map (fun w -> fft (hann w)) (windows window_size samples)

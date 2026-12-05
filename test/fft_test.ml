@@ -215,6 +215,40 @@ let test_spectra _ =
     (close (Complex.norm (List.nth result 0).(50)) 0.0);
   assert_equal ~printer:string_of_int 50 (peak_bin (List.nth result 1))
 
+(** The Hann window is 0 at the start, 1 in the middle, and does not change
+    its input. *)
+let test_hann _ =
+  let samples = Array.make 8 2.0 in
+  let w = Fft.hann samples in
+  assert_bool "starts at 0" (close w.(0) 0.0);
+  assert_bool "middle is unchanged" (close w.(4) 2.0);
+  assert_bool "quarter is half" (close w.(2) 1.0);
+  assert_equal (Array.make 8 2.0) samples;
+  assert_equal [||] (Fft.hann [||])
+
+(** With the Hann window, a 50-cycle sine has magnitude n / 4 = 256 in bin 50,
+    half that in bins 49 and 51, and nothing further away. *)
+let test_spectra_hann _ =
+  match Fft.spectra (sine 50 Fft.window_size) with
+  | [ s ] ->
+      assert_bool "bin 50" (close (Complex.norm s.(50)) 256.0);
+      assert_bool "bin 49" (close (Complex.norm s.(49)) 128.0);
+      assert_bool "bin 51" (close (Complex.norm s.(51)) 128.0);
+      assert_bool "bin 52" (close (Complex.norm s.(52)) 0.0)
+  | _ -> assert_failure "expected one window"
+
+(** A 440 Hz tone falls between bins. Without the Hann window it leaks into
+    the bass bins, and with it bin 3 (about 129 Hz) is almost empty. *)
+let test_hann_leakage _ =
+  let samples =
+    Array.init Fft.window_size (fun i ->
+        sin (2.0 *. Float.pi *. 440.0 *. float_of_int i /. 44100.0))
+  in
+  let plain = Complex.norm (Fft.fft samples).(3) in
+  let windowed = Complex.norm (List.hd (Fft.spectra samples)).(3) in
+  assert_bool "plain fft leaks into bin 3" (plain > 10.0);
+  assert_bool "hann stops the leak" (windowed < 0.5)
+
 let tests =
   "fft"
   >::: [
@@ -232,6 +266,9 @@ let tests =
          "windows padding" >:: test_windows_padding;
          "windows edges" >:: test_windows_edges;
          "spectra" >:: test_spectra;
+         "hann" >:: test_hann;
+         "spectra hann" >:: test_spectra_hann;
+         "hann leakage" >:: test_hann_leakage;
        ]
 
 let () = run_test_tt_main tests

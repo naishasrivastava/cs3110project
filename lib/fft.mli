@@ -16,5 +16,12 @@ val windows : int -> float array -> float array list
     padding the last one with 0.0. Raises Invalid_argument if size is not
     positive. *)
 
+val hann : float array -> float array
+(** hann samples is samples with sample i of n multiplied by
+    0.5 - 0.5 cos (2 pi i / n), so it fades to 0 at the edges. This stops a
+    tone from leaking into far away bins. The input is not changed. *)
+
 val spectra : float array -> Complex.t array list
-(** spectra samples is the fft of each window_size window, in time order. *)
+(** spectra samples is the fft of each window_size window after hann, in time
+    order. The Hann window halves magnitudes: a sine of amplitude a in bin k
+    has magnitude a * n / 4. *)

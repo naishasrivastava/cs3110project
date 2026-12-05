@@ -44,8 +44,7 @@ val analyze : sample_rate:int -> Complex.t array -> band_levels
     comes from Audio. Bin 0 (DC) and mirrored negative-frequency bins are
     excluded. Nyquist is included if it lies in a band. All bins in a band,
     including zero-valued bins, contribute to its average magnitude.
-    A band with no bins has level [0.0]. No window function or FFT amplitude
-    normalization is applied.
+        A band with no bins has level [0.0]. Track applies a Hann window before the FFT.
     Raises [Invalid_argument] if [sample_rate <= 0] or the array length is
     not 1024. *)
 
