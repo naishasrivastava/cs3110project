@@ -1,9 +1,9 @@
 (* Loads a WAV or MP3, runs it through Fft and Analysis (via Track), prints a table of the frames, and can save every
    frame as CSV.
 
-     main.exe FILE [--every SECONDS] [--csv OUT.csv]            *)
+     main.exe FILE [--every SECONDS] [--csv OUT.csv] [--recommend] [--library MANIFEST.csv]            *)
 
-let usage = "usage: main.exe FILE [--every SECONDS] [--csv OUT.csv]"
+let usage = "usage: main.exe FILE [--every SECONDS] [--csv OUT.csv] [--recommend] [--library MANIFEST.csv]"
 
 let fail msg =
   prerr_endline msg;
@@ -16,8 +16,28 @@ let dominant (f : Analysis.frame) =
   else if m >= t then "mid"
   else "treble"
 
+let print_recommendations manifest (query : Recommend.features) =
+  if query.bass = 0.0 && query.mid = 0.0 && query.treble = 0.0 then
+    Printf.printf "\nNo recommendations: input has no bass, mid, or treble content.\n"
+  else
+    match Recommend.load_library manifest with
+    | Error error -> fail ("error: " ^ Recommend.library_error_to_string error)
+    | Ok library ->
+        let matches = Recommend.recommend query library in
+        if matches = [] then Printf.printf "\nNo songs in the recommendation library.\n"
+        else begin
+          Printf.printf "\nClosest songs (smaller distance means closer band proportions):\n";
+          List.iteri
+            (fun index (result : Recommend.recommendation) ->
+              Printf.printf "%d. %s by %s [id=%s]  distance=%.6f\n"
+                (index + 1) result.song.title result.song.creator result.song.id
+                result.distance)
+            matches
+        end
+
 let parse args =
   let file = ref None and every = ref 0.5 and csv = ref None in
+  let recommend = ref false and library = ref "samples/library/manifest.csv" in
   let rec go = function
     | [] -> ()
     | "--every" :: v :: rest -> (
@@ -25,18 +45,23 @@ let parse args =
         | Some s when s > 0.0 -> every := s; go rest
         | _ -> fail ("--every needs a number greater than 0\n" ^ usage))
     | "--csv" :: v :: rest -> csv := Some v; go rest
+    | "--recommend" :: rest -> recommend := true; go rest
+    | "--library" :: v :: rest -> library := v; recommend := true; go rest
     | f :: rest when String.length f > 0 && f.[0] <> '-' && !file = None -> file := Some f; go rest
     | other :: _ -> fail ("unexpected argument: " ^ other ^ "\n" ^ usage)
   in
   go args;
-  match !file with Some f -> (f, !every, !csv) | None -> fail usage
+  match !file with
+  | Some f -> (f, !every, !csv, !recommend, !library)
+  | None -> fail usage
 
 let () =
-  let file, every, csv = parse (List.tl (Array.to_list Sys.argv)) in
+  let file, every, csv, recommend, library = parse (List.tl (Array.to_list Sys.argv)) in
   match Audio.load file with
   | Error e -> fail ("error: " ^ Audio.error_to_string e)
   | Ok audio ->
-      let frames = Track.of_audio audio in
+      let raw_frames = Track.raw audio in
+      let frames = Analysis.smooth (Analysis.normalize raw_frames) in
       if Array.length frames = 0 then fail "error: the file contains no audio";
       Printf.printf "%s: %.2f s, %d Hz, %d windows of %d samples\n\n" file (Audio.duration audio)
         audio.Audio.sample_rate (Array.length frames) Track.window_size;
@@ -69,4 +94,5 @@ let () =
                Printf.fprintf oc "%.5f,%.5f,%.5f,%.5f,%s\n" f.Analysis.time f.Analysis.bass f.Analysis.mid f.Analysis.treble peak)
              frames;
            close_out oc;
-           Printf.printf "\nsaved %d frames to %s\n" (Array.length frames) path)
+           Printf.printf "\nsaved %d frames to %s\n" (Array.length frames) path);
+      if recommend then print_recommendations library (Recommend.summarize raw_frames)
