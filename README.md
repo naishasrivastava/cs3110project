@@ -104,7 +104,7 @@ Peak frequency is calculated from the raw spectrum and is preserved through norm
 
 ## Analysis Details
 
-Audio channels are averaged into mono. Analysis uses consecutive, non-overlapping windows of 1,024 samples, with zeros added to the final window if necessary. At 44,100 Hz, each window covers approximately 23.2 milliseconds. The FFT uses the samples directly without a window function such as a Hann window.
+Audio channels are averaged into mono. Analysis uses consecutive, non-overlapping windows of 1,024 samples, with zeros added to the final window if necessary. At 44,100 Hz, each window covers approximately 23.2 milliseconds. Before the FFT, each window is multiplied by a Hann window, which fades the samples to 0 at both edges. Without it, a tone that falls between two FFT bins leaks into other bins because the bass band has only 5 bins and that leakage made tones look different than they were supposed to. The Hann window halves magnitudes, but levels are normalized, so the displayed values are unaffected. 2,048 samples halves the time resolution and did not fix the leakage so we kept 1,024 samples.
 
 ## Recommendations
 
@@ -129,8 +129,8 @@ or ranking. For this input, the recommendation section is:
 ```text
 Closest songs (smaller distance means closer band proportions):
 1. Evening Chores by mochadaddy [id=712772]  distance=0.000000
-2. Upbeat Background Music by Seth_Makes_Sounds [id=696111]  distance=0.012499
-3. Orchestral_Song_Short4.wav by bainmack [id=567196]  distance=0.013330
+2. Upbeat Background Music by Seth_Makes_Sounds [id=696111]  distance=0.016047
+3. Orchestral_Song_Short4.wav by bainmack [id=567196]  distance=0.016261
 ```
 
 The first result is a self-match because this input is also a library song.
@@ -211,9 +211,8 @@ match Recommend.of_file "samples/library/audio/712772.wav" with
 ```
 
 These features use Analysis's existing average magnitudes, not band energy.
-They inherit that measure's sensitivity to spectral leakage and different band
-widths. Results compare these three band proportions; they do not measure
-genre, melody, or personal taste.
+The Hann window applied before the FFT keeps leakage from inflating the bass
+band, but the bands still have different widths. Results compare these three band proportions. Genre, melody, or personal taste are not measured.
 
 `Recommend.distance` calculates Euclidean distance between two feature vectors:
 `sqrt((bass1-bass2)^2 + (mid1-mid2)^2 + (treble1-treble2)^2)`. Identical vectors

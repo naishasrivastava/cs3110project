@@ -1,11 +1,11 @@
-(** The whole pipeline in one place: file -> Audio -> windows -> Fft -> Analysis -> frames for Visuals.
+(** The whole pipeline in one place: file -> Audio -> windows -> Hann window -> Fft -> Analysis -> frames for Visuals.
     Frame [i] covers samples [i * window_size, (i + 1) * window_size) of the audio. *)
 
 val window_size : int
 (** 1024 samples per analysis window. Windows do not overlap. *)
 
 val raw : Audio.t -> Analysis.frame array
-(** One frame per window, straight from the FFT (not normalized or smoothed). *)
+(** One frame per window: Hann window, then FFT, then Analysis (not normalized or smoothed). *)
 
 val of_audio : Audio.t -> Analysis.frame array
 (** [raw], then {!Analysis.normalize}, then {!Analysis.smooth}: what Visuals draws from. *)
