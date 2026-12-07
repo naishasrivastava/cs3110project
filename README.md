@@ -67,6 +67,7 @@ dune exec bin/main.exe -- samples/bass_then_treble.mp3
 dune exec bin/main.exe -- samples/dance_128.mp3 --every 0.25 --csv frames.csv
 dune exec bin/main.exe -- samples/sine440_stereo.wav
 dune exec bin/main.exe -- samples/library/audio/712772.wav --recommend
+dune exec bin/main.exe -- samples/library/audio/722381.wav --visualize
 ```
 
 ## Command-line Options
