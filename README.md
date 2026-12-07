@@ -92,7 +92,22 @@ main.exe FILE [--visualize]
 ```
 
 - `FILE`: path to the input audio file.
-- `--visualize` generates an interactive visualization from the given file. 
+- `--visualize` generates an interactive visualization from the given file.
+  
+## Visual Interface
+
+The visual interface provides an interactive way to explore the frequency content of a song in real time. It displays three visual elements representing the bass, midrange, and treble frequency bands. The size of each circle or the height of each bar changes according to the intensity of its corresponding frequency band. Users can customize the visualization using the following keyboard controls:
+
+| Key | Function |
+| --- | --- |
+| `P` | Cycle through the Ocean, Sunset, and Neon color palettes. |
+| `S` | Switch between Circles and Bars display styles. |
+| `Up` / `Down` | Increase or decrease the visualization's intensity. |
+| `Space` | Pause or resume audio playback. |
+| `F` | Toggle fullscreen mode. |
+| `Esc` | Exit the visualization. |
+
+The Ocean palette uses shades of blue and cyan, the Sunset palette uses red, orange, and yellow, and the Neon palette uses bright pink, green, and yellow. Each palette also changes the background color. The current palette, display style, and intensity are shown at the bottom of the window, along with the available keyboard controls. These features allow users to customize the appearance of the visualization while observing how the different frequency bands change throughout the song.
 
 ## Understanding the Output
 
