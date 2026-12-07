@@ -228,7 +228,7 @@ let draw shapes =
     shapes
 
 let status_text s ~paused =
-  Printf.sprintf "%s | %s | intensity %.1f%s" (palette_name s.palette)
+  Printf.sprintf "%s | %s | Intensity %.1f%s" (palette_name s.palette)
     (style_name s.style) (clamp01 s.intensity)
     (if paused then " | paused" else "")
 
