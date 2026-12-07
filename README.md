@@ -5,9 +5,9 @@ Duncan Park - dcp253
 Phoebe Deimler - pmd222  
 Suhana Kumar - sk3487  
 
-Takes a song (MP3 or WAV), cuts it into short windows, takes the Fourier transform of each, and measures how much bass, mid and treble each window has. The command-line program prints the results as a table, can export them as CSV, and can recommend the closest songs from the bundled demo library.
+Takes a song (MP3 or WAV), cuts it into short windows, takes the Fourier transform of each, and measures how much bass, mid and treble each window has. The command-line program prints the results as a table, can export them as CSV, can recommend the closest songs from the bundled demo library, and can generate an interactive visualization.
 
-Audio loading, frequency analysis, the full pipeline (Track), the command-line program, and a first Raylib visualization are implemented. Theme and style options are declared in Visuals but not all are used yet.
+Audio loading, frequency analysis, the full pipeline (Track), the command-line program, and a Raylib visualization with theme and style options are implemented. 
 
 ## Requirements
  
@@ -85,6 +85,14 @@ main.exe FILE [--every SECONDS] [--csv OUT.csv] [--recommend] [--library MANIFES
 - `--library MANIFEST.csv`: selects another library manifest and enables
   recommendations. Relative audio paths in the manifest are resolved from the
   working directory, as in the bundled manifest.
+
+
+```text
+main.exe FILE [--visualize] 
+```
+
+- `FILE`: path to the input audio file.
+- `--visualize` generates an interactive visualization from the given file. 
 
 ## Understanding the Output
 
