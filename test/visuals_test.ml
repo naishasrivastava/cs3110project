@@ -374,6 +374,136 @@ let () =
     (Visuals.palette_of_string "plaid" = None
     && Visuals.style_of_string "" = None);
 
+  (* ---- fitting the window (fullscreen) ---- *)
+  let lay w h = Visuals.layout ~width:w ~height:h in
+  let close3 (a, b, c) (x, y, z) = close a x && close b y && close c z in
+  check "layout at the scene's own size changes nothing"
+    (close3 (lay 800 600) (1., 0., 0.));
+  check "layout in a window twice as big doubles the scale"
+    (close3 (lay 1600 1200) (2., 0., 0.));
+  check
+    "layout in a wide 1920x1080 window is limited by the height and centered \
+     sideways"
+    (close3 (lay 1920 1080) (1.8, 240., 0.));
+  check
+    "layout in a tall 600x1000 window is limited by the width and centered \
+     downward"
+    (close3 (lay 600 1000) (0.75, 0., 275.));
+  check
+    "layout treats a zero or negative window size as 1 (scale stays positive)"
+    (let s0, _, _ = lay 0 0 and s1, _, _ = lay (-5) 300 in
+     s0 > 0. && s1 > 0.);
+
+  let scene s = Visuals.shapes_of_levels s (levels 0.8 0.5 0.2) in
+  List.iter
+    (fun st ->
+      let name = Visuals.style_name st in
+      let sh = scene (settings Visuals.Neon st) in
+      check
+        (name ^ ": fit at the scene's own size leaves the shapes unchanged")
+        (Visuals.fit ~width:Visuals.width ~height:Visuals.height sh = sh);
+      check
+        (name ^ ": fit keeps the number, order and colors of the shapes")
+        (let f = Visuals.fit ~width:1920 ~height:1080 sh in
+         List.length f = List.length sh
+         && List.map
+              (function
+                | Visuals.Circle { color; _ } | Visuals.Rect { color; _ } ->
+                    color)
+              f
+            = List.map
+                (function
+                  | Visuals.Circle { color; _ } | Visuals.Rect { color; _ } ->
+                      color)
+                sh);
+      check
+        (name ^ ": fit in a window twice as big doubles every position and size")
+        (List.for_all2
+           (fun a b ->
+             match (a, b) with
+             | Visuals.Circle a, Visuals.Circle b ->
+                 close b.x (2. *. a.x)
+                 && close b.y (2. *. a.y)
+                 && close b.r (2. *. a.r)
+             | Visuals.Rect a, Visuals.Rect b ->
+                 close b.x (2. *. a.x)
+                 && close b.y (2. *. a.y)
+                 && close b.w (2. *. a.w)
+                 && close b.h (2. *. a.h)
+             | _ -> false)
+           sh
+           (Visuals.fit ~width:1600 ~height:1200 sh));
+      check
+        (name
+       ^ ": fit keeps shapes the same shape (same scale in both directions)")
+        (let f = Visuals.fit ~width:1920 ~height:1080 sh in
+         List.for_all2
+           (fun a b ->
+             match (a, b) with
+             | Visuals.Circle a, Visuals.Circle b -> close (b.r /. a.r) 1.8
+             | Visuals.Rect a, Visuals.Rect b ->
+                 close (b.w /. a.w) 1.8 && close (b.h /. a.h) 1.8
+             | _ -> false)
+           sh f))
+    styles;
+  check "fit of no shapes is no shapes"
+    (Visuals.fit ~width:1920 ~height:1080 [] = []);
+  check "the middle of the scene lands in the middle of any window"
+    (List.for_all
+       (fun (w, h) ->
+         match
+           Visuals.fit ~width:w ~height:h
+             (Visuals.shapes_of_levels
+                (settings Visuals.Ocean Visuals.Circles)
+                (levels 0. 0. 0.))
+         with
+         | [ _; Visuals.Circle { x; y; _ }; _ ] ->
+             close x (float_of_int w /. 2.) && close y (float_of_int h /. 2.)
+         | _ -> false)
+       [
+         (800, 600);
+         (1920, 1080);
+         (2560, 1440);
+         (600, 1000);
+         (1280, 800);
+         (3840, 2160);
+       ]);
+  check
+    "fitted shapes stay inside windows of every size and shape, loud or silent"
+    (List.for_all
+       (fun (w, h) ->
+         (* a size below 1 counts as 1, as layout documents *)
+         let fw = float_of_int (max 1 w) and fh = float_of_int (max 1 h) in
+         List.for_all
+           (fun st ->
+             List.for_all
+               (fun l ->
+                 List.for_all
+                   (function
+                     | Visuals.Circle { x; y; r; _ } ->
+                         x -. r >= 0.
+                         && x +. r <= fw
+                         && y -. r >= 0.
+                         && y +. r <= fh
+                     | Visuals.Rect { x; y; w = rw; h = rh; _ } ->
+                         x >= 0. && y >= 0. && x +. rw <= fw && y +. rh <= fh)
+                   (Visuals.fit ~width:w ~height:h
+                      (Visuals.shapes_of_levels (settings Visuals.Neon st) l)))
+               [ levels 0. 0. 0.; levels 1. 1. 1.; levels 1. 0. 0.5 ])
+           styles)
+       [
+         (1, 1);
+         (100, 50);
+         (800, 600);
+         (1280, 720);
+         (1920, 1080);
+         (3840, 2160);
+         (600, 1000);
+         (5000, 100);
+         (100, 5000);
+         (0, 0);
+       ]);
+
   (* ---- run refuses to start with nothing to show ---- *)
   check "run rejects an empty track (before any window opens)"
     (rejects (fun () -> Visuals.run Visuals.default_settings [||]));
