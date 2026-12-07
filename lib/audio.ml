@@ -70,7 +70,10 @@ let decode_samples (f : fmt) s off nbytes =
             done;
             !acc *. inv_ch (* stereo -> mono: average the channels *))
       in
-      Ok { samples; sample_rate = f.rate }
+      (* float WAVs can hold NaN or infinity, which would poison every level downstream *)
+      if Array.exists (fun x -> not (Float.is_finite x)) samples then
+        Error (Invalid_wav "the audio data contains NaN or infinite samples")
+      else Ok { samples; sample_rate = f.rate }
     end
   end
 

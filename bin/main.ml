@@ -153,7 +153,7 @@ let () =
       (match csv with
       | None -> ()
       | Some path ->
-          let oc = open_out path in
+          let oc = try open_out path with Sys_error msg -> fail ("error: " ^ msg) in
           output_string oc "time,bass,mid,treble,peak_hz\n";
           Array.iter
             (fun (f : Analysis.frame) ->

@@ -24,6 +24,11 @@ let pcm16 vals =
   List.iter (Buffer.add_int16_le b) vals;
   Buffer.contents b
 
+let f32 vals =
+  let b = Buffer.create 16 in
+  List.iter (fun v -> Buffer.add_int32_le b (Int32.bits_of_float v)) vals;
+  Buffer.contents b
+
 let () =
   (* Stereo frames (L, R) = (16384, 0) and (-16384, -16384).
      16384 / 32768 = 0.5, so frame 0 = (0.5 + 0) / 2 = 0.25 and frame 1 = (-0.5 + -0.5) / 2 = -0.5. *)
@@ -76,4 +81,14 @@ let () =
    | Ok a -> check "second MP3: about 2 s, samples in range" (abs_float (Audio.duration a -. 2.0) < 0.2 && Array.for_all (fun x -> abs_float x <= 1.0) a.Audio.samples)
    | Error Audio.Ffmpeg_not_found -> skip "second MP3" "ffmpeg is not installed"
    | Error e -> check ("load second MP3: " ^ Audio.error_to_string e) false);
+  (* 32-bit float WAVs (format tag 3): finite values load, NaN and infinity are rejected *)
+  (match Audio.of_wav_bytes (wav ~channels:1 ~rate:44100 ~bits:32 ~tag:3 (f32 [ 0.5; -0.25 ])) with
+   | Ok a -> check "float WAV with finite samples loads" (close a.Audio.samples.(0) 0.5 && close a.Audio.samples.(1) (-0.25))
+   | Error e -> check ("float WAV decode: " ^ Audio.error_to_string e) false);
+  check "float WAV containing NaN is rejected"
+    (match Audio.of_wav_bytes (wav ~channels:1 ~rate:44100 ~bits:32 ~tag:3 (f32 [ 0.5; nan ])) with Error (Audio.Invalid_wav _) -> true | _ -> false);
+  check "float WAV containing infinity is rejected"
+    (match Audio.of_wav_bytes (wav ~channels:1 ~rate:44100 ~bits:32 ~tag:3 (f32 [ infinity; 0.0 ])) with Error (Audio.Invalid_wav _) -> true | _ -> false);
+  check "float WAV with a NaN in one stereo channel is rejected"
+    (match Audio.of_wav_bytes (wav ~channels:2 ~rate:44100 ~bits:32 ~tag:3 (f32 [ 0.5; nan ])) with Error (Audio.Invalid_wav _) -> true | _ -> false);
   exit (if !failures = 0 then 0 else 1)
