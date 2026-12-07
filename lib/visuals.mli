@@ -48,11 +48,12 @@ type shape =
           top-left corner. *)
 
 val width : int
-(** Window width in pixels (800). Every shape from {!shapes_of_levels} lies
-    inside [0, width] x [0, height]. *)
+(** Width in pixels (800) of the scene {!shapes_of_levels} draws in. Every shape
+    from it lies inside [0, width] x [0, height]. {!fit} maps that scene onto a
+    window of any other size. *)
 
 val height : int
-(** Window height in pixels (600). *)
+(** Height in pixels (600) of the scene. *)
 
 val default_settings : settings
 (** [Ocean], [Circles], intensity [1.0]. *)
@@ -129,10 +130,25 @@ val shapes_of_levels : settings -> Analysis.band_levels -> shape list
     always lies inside the window. With silence, or intensity [0.], every shape
     has its resting size. A louder band only changes its own shape. *)
 
+(** {1 Fitting the window} *)
+
+val layout : width:int -> height:int -> float * float * float
+(** [layout ~width ~height] is [(scale, dx, dy)]: how to fit the [width] x
+    [height] scene into a window of the given size. [scale] is the largest
+    uniform factor that fits, so circles stay round, and [(dx, dy)] centers the
+    scene. Window sizes below 1 count as 1. *)
+
+val fit : width:int -> height:int -> shape list -> shape list
+(** [fit ~width ~height shapes] moves and scales [shapes] from the scene onto a
+    window of the given size using {!layout}. Order and colors are kept, and
+    shapes from {!shapes_of_levels} still lie inside the window. *)
+
 val run : ?audio:string -> settings -> Analysis.frame array -> unit
 (** [run ?audio settings frames] opens a window and animates [frames] until it
     is closed (Esc or the close button). If [audio] is a path, the song is
     played with raylib and the animation follows its playback position; without
     it, or if the file cannot be played, a wall clock is used. The animation
     loops. Keys: [P] next palette, [S] next style, [Up] and [Down] intensity,
-    [Space] pause. Raises [Invalid_argument] if [frames] is empty. *)
+    [Space] pause, [F] fullscreen. The drawing is refitted to the window size
+    every frame, so it follows a change to or from fullscreen. Raises
+    [Invalid_argument] if [frames] is empty. *)

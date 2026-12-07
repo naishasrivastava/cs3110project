@@ -182,6 +182,37 @@ let shapes_of_levels s (l : Analysis.band_levels) =
             })
     [ (Bass, l.bass); (Mid, l.mid); (Treble, l.treble) ]
 
+(* ---------- fitting the window (pure) ---------- *)
+
+let layout ~width:w ~height:h =
+  let w = float_of_int (max 1 w) and h = float_of_int (max 1 h) in
+  let sw = float_of_int width and sh = float_of_int height in
+  let scale = Float.min (w /. sw) (h /. sh) in
+  (scale, (w -. (sw *. scale)) /. 2., (h -. (sh *. scale)) /. 2.)
+
+let fit ~width:w ~height:h shapes =
+  let scale, dx, dy = layout ~width:w ~height:h in
+  List.map
+    (function
+      | Circle c ->
+          Circle
+            {
+              x = dx +. (c.x *. scale);
+              y = dy +. (c.y *. scale);
+              r = c.r *. scale;
+              color = c.color;
+            }
+      | Rect r ->
+          Rect
+            {
+              x = dx +. (r.x *. scale);
+              y = dy +. (r.y *. scale);
+              w = r.w *. scale;
+              h = r.h *. scale;
+              color = r.color;
+            })
+    shapes
+
 (* ---------- raylib (impure) ---------- *)
 
 let rgba (r, g, b) = Raylib.Color.create r g b 255
@@ -202,7 +233,8 @@ let status_text s ~paused =
     (if paused then " | paused" else "")
 
 let keys_text =
-  "[P] palette   [S] style   [Up/Down] intensity   [Space] pause   [Esc] quit"
+  "[P] palette  [S] style  [Up/Down] intensity  [Space] pause  [F] fullscreen  \
+   [Esc] quit"
 
 let run ?audio settings frames =
   if Array.length frames = 0 then invalid_arg "Visuals.run: no frames";
@@ -229,6 +261,7 @@ let run ?audio settings frames =
       settings := adjust_intensity !settings 0.1;
     if Raylib.is_key_pressed Raylib.Key.Down then
       settings := adjust_intensity !settings (-0.1);
+    if Raylib.is_key_pressed Raylib.Key.F then Raylib.toggle_fullscreen ();
     if Raylib.is_key_pressed Raylib.Key.Space then begin
       paused := not !paused;
       match music with
@@ -249,15 +282,23 @@ let run ?audio settings frames =
     | _ -> if not !paused then clock := !clock +. dt);
     let levels = levels_at frames (loop_time frames !clock) in
     let cur = !settings in
+    (* refit to the current window size every frame, so fullscreen just works *)
+    let w = Raylib.get_screen_width () and h = Raylib.get_screen_height () in
+    let scale, dx, dy = layout ~width:w ~height:h in
+    let font = max 10 (int_of_float (16. *. scale)) in
+    let text_at x y =
+      (int_of_float (dx +. (x *. scale)), int_of_float (dy +. (y *. scale)))
+    in
+    let sx, sy = text_at 10. (float_of_int (height - 52)) in
+    let kx, ky = text_at 10. (float_of_int (height - 28)) in
     Raylib.begin_drawing ();
     Raylib.clear_background (rgba (background cur.palette));
-    draw (shapes_of_levels cur levels);
+    draw (fit ~width:w ~height:h (shapes_of_levels cur levels));
     Raylib.draw_text
       (status_text cur ~paused:!paused)
-      10 (height - 52) 16
+      sx sy font
       (Raylib.Color.create 220 220 220 255);
-    Raylib.draw_text keys_text 10 (height - 28) 16
-      (Raylib.Color.create 150 150 150 255);
+    Raylib.draw_text keys_text kx ky font (Raylib.Color.create 150 150 150 255);
     Raylib.end_drawing ()
   done;
   (match music with
