@@ -213,19 +213,41 @@ let fit ~width:w ~height:h shapes =
             })
     shapes
 
-(* ---------- raylib (impure) ---------- *)
+(* ---------- window loop ---------- *)
 
-let rgba (r, g, b) = Raylib.Color.create r g b 255
+type key =
+  | Palette_key
+  | Style_key
+  | Louder_key
+  | Quieter_key
+  | Pause_key
+  | Fullscreen_key
 
-let draw shapes =
-  List.iter
-    (function
-      | Circle { x; y; r; color } ->
-          Raylib.draw_circle (int_of_float x) (int_of_float y) r (rgba color)
-      | Rect { x; y; w; h; color } ->
-          Raylib.draw_rectangle (int_of_float x) (int_of_float y)
-            (int_of_float w) (int_of_float h) (rgba color))
-    shapes
+type music = {
+  pause : unit -> unit;
+  resume : unit -> unit;
+  update : unit -> unit;
+  is_playing : unit -> bool;
+  time_played : unit -> float;
+  stop : unit -> unit;
+}
+
+type backend = {
+  open_window : unit -> unit;
+  window_should_close : unit -> bool;
+  key_pressed : key -> bool;
+  toggle_fullscreen : unit -> unit;
+  screen_size : unit -> int * int;
+  frame_time : unit -> float;
+  load_music : string -> music;
+  begin_drawing : unit -> unit;
+  clear_background : int * int * int -> unit;
+  draw_shape : shape -> unit;
+  draw_text :
+    string -> x:int -> y:int -> size:int -> color:int * int * int -> unit;
+  end_drawing : unit -> unit;
+  close_window : unit -> unit;
+}
 
 let status_text s ~paused =
   Printf.sprintf "%s | %s | Intensity %.1f%s" (palette_name s.palette)
@@ -236,74 +258,117 @@ let keys_text =
   "[P] palette  [S] style  [Up/Down] intensity  [Space] pause  [F] fullscreen  \
    [Esc] quit"
 
-let run ?audio settings frames =
+let run_with be ?audio settings frames =
   if Array.length frames = 0 then invalid_arg "Visuals.run: no frames";
-  Raylib.init_window width height "Soundscape";
-  Raylib.set_target_fps 60;
-  let music =
-    match audio with
-    | None -> None
-    | Some path ->
-        Raylib.init_audio_device ();
-        let m = Raylib.load_music_stream path in
-        Raylib.play_music_stream m;
-        Some m
-  in
+  be.open_window ();
+  let music = Option.map be.load_music audio in
   let settings = ref settings and paused = ref false and clock = ref 0.0 in
-  while not (Raylib.window_should_close ()) do
+  while not (be.window_should_close ()) do
     (* controls *)
     let cur = !settings in
-    if Raylib.is_key_pressed Raylib.Key.P then
+    if be.key_pressed Palette_key then
       settings := { cur with palette = next_palette cur.palette };
-    if Raylib.is_key_pressed Raylib.Key.S then
+    if be.key_pressed Style_key then
       settings := { cur with style = next_style cur.style };
-    if Raylib.is_key_pressed Raylib.Key.Up then
-      settings := adjust_intensity !settings 0.1;
-    if Raylib.is_key_pressed Raylib.Key.Down then
+    if be.key_pressed Louder_key then settings := adjust_intensity !settings 0.1;
+    if be.key_pressed Quieter_key then
       settings := adjust_intensity !settings (-0.1);
-    if Raylib.is_key_pressed Raylib.Key.F then Raylib.toggle_fullscreen ();
-    if Raylib.is_key_pressed Raylib.Key.Space then begin
+    if be.key_pressed Fullscreen_key then be.toggle_fullscreen ();
+    if be.key_pressed Pause_key then begin
       paused := not !paused;
       match music with
-      | Some m ->
-          if !paused then Raylib.pause_music_stream m
-          else Raylib.resume_music_stream m
+      | Some m -> if !paused then m.pause () else m.resume ()
       | None -> ()
     end;
     (* the clock follows the song while it plays, and the wall clock
        otherwise *)
     (match music with
-    | Some m -> Raylib.update_music_stream m
+    | Some m -> m.update ()
     | None -> ());
-    let dt = Raylib.get_frame_time () in
+    let dt = be.frame_time () in
     (match music with
-    | Some m when Raylib.is_music_stream_playing m ->
-        clock := Raylib.get_music_time_played m
+    | Some m when m.is_playing () -> clock := m.time_played ()
     | _ -> if not !paused then clock := !clock +. dt);
     let levels = levels_at frames (loop_time frames !clock) in
     let cur = !settings in
     (* refit to the current window size every frame, so fullscreen just works *)
-    let w = Raylib.get_screen_width () and h = Raylib.get_screen_height () in
+    let w, h = be.screen_size () in
     let scale, dx, dy = layout ~width:w ~height:h in
-    let font = max 10 (int_of_float (16. *. scale)) in
+    let size = max 10 (int_of_float (16. *. scale)) in
     let text_at x y =
       (int_of_float (dx +. (x *. scale)), int_of_float (dy +. (y *. scale)))
     in
     let sx, sy = text_at 10. (float_of_int (height - 52)) in
     let kx, ky = text_at 10. (float_of_int (height - 28)) in
-    Raylib.begin_drawing ();
-    Raylib.clear_background (rgba (background cur.palette));
-    draw (fit ~width:w ~height:h (shapes_of_levels cur levels));
-    Raylib.draw_text
+    be.begin_drawing ();
+    be.clear_background (background cur.palette);
+    List.iter be.draw_shape
+      (fit ~width:w ~height:h (shapes_of_levels cur levels));
+    be.draw_text
       (status_text cur ~paused:!paused)
-      sx sy font
-      (Raylib.Color.create 220 220 220 255);
-    Raylib.draw_text keys_text kx ky font (Raylib.Color.create 150 150 150 255);
-    Raylib.end_drawing ()
+      ~x:sx ~y:sy ~size ~color:(220, 220, 220);
+    be.draw_text keys_text ~x:kx ~y:ky ~size ~color:(150, 150, 150);
+    be.end_drawing ()
   done;
   (match music with
-  | Some m ->
-      Raylib.unload_music_stream m;
-      Raylib.close_audio_device ()
+  | Some m -> m.stop ()
   | None -> ());
-  Raylib.close_window ()
+  be.close_window ()
+
+(* ---------- raylib glue: the only code that needs a real window ---------- *)
+
+let rgba (r, g, b) = Raylib.Color.create r g b 255
+
+let raylib_key = function
+  | Palette_key -> Raylib.Key.P
+  | Style_key -> Raylib.Key.S
+  | Louder_key -> Raylib.Key.Up
+  | Quieter_key -> Raylib.Key.Down
+  | Pause_key -> Raylib.Key.Space
+  | Fullscreen_key -> Raylib.Key.F
+
+let raylib_music path =
+  Raylib.init_audio_device ();
+  let m = Raylib.load_music_stream path in
+  Raylib.play_music_stream m;
+  {
+    pause = (fun () -> Raylib.pause_music_stream m);
+    resume = (fun () -> Raylib.resume_music_stream m);
+    update = (fun () -> Raylib.update_music_stream m);
+    is_playing = (fun () -> Raylib.is_music_stream_playing m);
+    time_played = (fun () -> Raylib.get_music_time_played m);
+    stop =
+      (fun () ->
+        Raylib.unload_music_stream m;
+        Raylib.close_audio_device ());
+  }
+
+let raylib_backend =
+  {
+    open_window =
+      (fun () ->
+        Raylib.init_window width height "Soundscape";
+        Raylib.set_target_fps 60);
+    window_should_close = Raylib.window_should_close;
+    key_pressed = (fun k -> Raylib.is_key_pressed (raylib_key k));
+    toggle_fullscreen = Raylib.toggle_fullscreen;
+    screen_size =
+      (fun () -> (Raylib.get_screen_width (), Raylib.get_screen_height ()));
+    frame_time = Raylib.get_frame_time;
+    load_music = raylib_music;
+    begin_drawing = Raylib.begin_drawing;
+    clear_background = (fun c -> Raylib.clear_background (rgba c));
+    draw_shape =
+      (function
+      | Circle { x; y; r; color } ->
+          Raylib.draw_circle (int_of_float x) (int_of_float y) r (rgba color)
+      | Rect { x; y; w; h; color } ->
+          Raylib.draw_rectangle (int_of_float x) (int_of_float y)
+            (int_of_float w) (int_of_float h) (rgba color));
+    draw_text =
+      (fun s ~x ~y ~size ~color -> Raylib.draw_text s x y size (rgba color));
+    end_drawing = Raylib.end_drawing;
+    close_window = Raylib.close_window;
+  }
+
+let run ?audio settings frames = run_with raylib_backend ?audio settings frames

@@ -143,6 +143,61 @@ val fit : width:int -> height:int -> shape list -> shape list
     window of the given size using {!layout}. Order and colors are kept, and
     shapes from {!shapes_of_levels} still lie inside the window. *)
 
+(** {1 The window loop}
+
+    [run] needs a real window, so its logic could not be tested. {!run_with} is
+    the same loop with every call to raylib replaced by a field of a {!backend};
+    [run] just hands it raylib's. Tests hand it a fake backend and check what
+    the loop does frame by frame. *)
+
+type key =
+  | Palette_key  (** P *)
+  | Style_key  (** S *)
+  | Louder_key  (** Up arrow *)
+  | Quieter_key  (** Down arrow *)
+  | Pause_key  (** Space *)
+  | Fullscreen_key  (** F *)
+
+type music = {
+  pause : unit -> unit;
+  resume : unit -> unit;
+  update : unit -> unit;  (** called once per frame while the song exists *)
+  is_playing : unit -> bool;
+  time_played : unit -> float;  (** seconds into the song *)
+  stop : unit -> unit;  (** called once, when the window closes *)
+}
+(** A song that has been started. *)
+
+type backend = {
+  open_window : unit -> unit;
+  window_should_close : unit -> bool;
+      (** asked once at the top of every frame *)
+  key_pressed : key -> bool;  (** true only on the frame the key goes down *)
+  toggle_fullscreen : unit -> unit;
+  screen_size : unit -> int * int;  (** current window size in pixels *)
+  frame_time : unit -> float;  (** seconds since the previous frame *)
+  load_music : string -> music;  (** loads and starts the song at a path *)
+  begin_drawing : unit -> unit;
+  clear_background : int * int * int -> unit;
+  draw_shape : shape -> unit;  (** a shape already fitted to the window *)
+  draw_text :
+    string -> x:int -> y:int -> size:int -> color:int * int * int -> unit;
+  end_drawing : unit -> unit;
+  close_window : unit -> unit;
+}
+(** Everything the loop needs from the outside world. *)
+
+val run_with :
+  backend -> ?audio:string -> settings -> Analysis.frame array -> unit
+(** [run_with backend ?audio settings frames] is {!run} on any backend. In order
+    it opens the window, loads [audio] if given, then repeats until the window
+    should close: handle keys, advance the clock, pick the frame at the clock
+    (looping), refit to the screen size and draw the three shapes plus two lines
+    of text. The clock follows the song while the song reports that it is
+    playing, and otherwise advances by the frame time unless paused. At the end
+    it stops the song and closes the window. Raises [Invalid_argument] if
+    [frames] is empty, before touching the backend. *)
+
 val run : ?audio:string -> settings -> Analysis.frame array -> unit
 (** [run ?audio settings frames] opens a window and animates [frames] until it
     is closed (Esc or the close button). If [audio] is a path, the song is
