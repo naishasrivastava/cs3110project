@@ -8,7 +8,7 @@ Run every command from the **project root**, the folder that contains `dune-proj
 - **Operating systems:** Linux (Ubuntu or Debian), macOS, and Windows through WSL 2 (Ubuntu).
   Native Windows is not supported for the build because the Raylib bindings are hard to build there.
 - **OCaml:** 4.14 or newer, with Dune 3.0 or newer.
-- **Tested on:** Ubuntu 26.04.1 under WSL 2, OCaml 5.3.0, dune 3.24.2.
+- **Tested on:** a fresh clone and a fresh OPAM switch by Suhana Kumar (not the author of these instructions), on macOS 15.7.4 (Apple Silicon), OCaml 4.14.2, dune 3.21.1. All tests passed and every example in step 7 behaved as described. Also used by the author on Ubuntu 26.04.1 under WSL 2, OCaml 5.3.0, dune 3.24.2.
 
 ## 1. Get the code
 
